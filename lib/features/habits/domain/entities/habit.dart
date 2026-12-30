@@ -24,4 +24,17 @@ class Habit {
       isSynced: isSynced ?? this.isSynced,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Habit &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          completedToday == other.completedToday &&
+          isSynced == other.isSynced;
+
+  @override
+  int get hashCode => Object.hash(id, title, completedToday, isSynced);
 }

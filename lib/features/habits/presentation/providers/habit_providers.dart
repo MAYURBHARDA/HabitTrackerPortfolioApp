@@ -3,11 +3,27 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/data/repositories/habit_repository_impl.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/repositories/habit_repository.dart';
+import 'package:habit_tracker_portfolio_app/features/habits/domain/usecases/get_habits.dart';
+import 'package:habit_tracker_portfolio_app/features/habits/domain/usecases/toggle_habit.dart';
 
+import '../../../../core/error/app_result.dart';
 import '../../domain/entities/habit.dart';
+import '../../domain/usecases/add_habit.dart';
 
 final habitRepositoryProvider = Provider<HabitRepository>((ref) {
   return HabitRepositoryImpl();
+});
+
+final getHabitsUseCasProvider = Provider<GetHabits>((ref) {
+  return GetHabits(ref.watch(habitRepositoryProvider));
+});
+
+final toggleHabitUseCaseProvider = Provider<ToggleHabit>((ref) {
+  return ToggleHabit(ref.watch(habitRepositoryProvider));
+});
+
+final addHabitUseCaseProvider = Provider<AddHabit>((ref) {
+  return AddHabit(ref.watch(habitRepositoryProvider));
 });
 
 final habitListProvider = AsyncNotifierProvider<HabitListNotifier, List<Habit>>(
@@ -42,6 +58,18 @@ class HabitListNotifier extends AsyncNotifier<List<Habit>> {
       if (!ref.mounted) return;
       state = AsyncData(previous);
       state = AsyncError(e, st);
+    }
+  }
+
+  Future<void> add(String title) async {
+    final previous = state.value ?? const <Habit>[];
+    final result = await ref.read(addHabitUseCaseProvider).call(title);
+    if (!ref.mounted) return;
+    switch (result) {
+      case Ok(:final value):
+        state = AsyncData([value, ...previous]);
+      case Err(:final failure):
+        state = AsyncError(failure, StackTrace.current);
     }
   }
 }

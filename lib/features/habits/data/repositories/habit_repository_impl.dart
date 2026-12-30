@@ -25,4 +25,16 @@ class HabitRepositoryImpl implements HabitRepository {
     }
     return updated;
   }
+
+  @override
+  Future<Habit> addHabit(String title) async {
+    final created = Habit(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      title: title,
+      completedToday: false,
+      isSynced: false,
+    );
+    _localCache.insert(0, created);
+    return created;
+  }
 }
