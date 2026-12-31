@@ -15,6 +15,10 @@ class HabitRepositoryImpl implements HabitRepository {
 
   @override
   Future<Habit> toggleHabit(Habit habit) async {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    // Uncomment to test rollback + snackBar;
+    // throw const CacheFailure('Simulated local write failure');
+
     final updated = habit.copyWith(
       completedToday: !habit.completedToday,
       isSynced: false,

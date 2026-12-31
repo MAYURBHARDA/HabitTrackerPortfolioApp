@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:habit_tracker_portfolio_app/core/error/app_failure.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/data/repositories/habit_repository_impl.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/repositories/habit_repository.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/usecases/get_habits.dart';
@@ -22,6 +23,22 @@ final toggleHabitUseCaseProvider = Provider<ToggleHabit>((ref) {
   return ToggleHabit(ref.watch(habitRepositoryProvider));
 });
 
+final addHabitUserCaseProvider = Provider<AddHabit>((ref) {
+  return AddHabit(ref.watch(habitRepositoryProvider));
+});
+
+final habitActionErrorProvider =
+    NotifierProvider<HabitActionErrorNotifier, AppFailure?>(
+      HabitActionErrorNotifier.new,
+    );
+
+class HabitActionErrorNotifier extends Notifier<AppFailure?> {
+  @override
+  AppFailure? build() => null;
+  void emit(AppFailure failure) => state = failure;
+  void clear() => state = null;
+}
+
 final addHabitUseCaseProvider = Provider<AddHabit>((ref) {
   return AddHabit(ref.watch(habitRepositoryProvider));
 });
@@ -32,13 +49,19 @@ final habitListProvider = AsyncNotifierProvider<HabitListNotifier, List<Habit>>(
 
 class HabitListNotifier extends AsyncNotifier<List<Habit>> {
   @override
-  FutureOr<List<Habit>> build() {
-    return ref.watch(habitRepositoryProvider).getHabits();
+  FutureOr<List<Habit>> build() async {
+    final result = await ref.watch(getHabitsUseCasProvider).call();
+    return switch (result) {
+      Ok(:final value) => value,
+      Err(:final failure) => throw failure,
+    };
   }
 
   Future<void> toggle(Habit habit) async {
-    final previous = state.value ?? const <Habit>[];
+    final previous = state.value;
+    if (previous == null) return;
 
+    // 1. Optimistic update
     state = AsyncData([
       for (final item in previous)
         if (item.id == habit.id)
@@ -47,29 +70,34 @@ class HabitListNotifier extends AsyncNotifier<List<Habit>> {
           item,
     ]);
 
-    try {
-      final saved = await ref.read(habitRepositoryProvider).toggleHabit(habit);
-      if (!ref.mounted) return;
-      state = AsyncData([
-        for (final item in state.value ?? previous)
-          if (item.id == saved.id) saved else item,
-      ]);
-    } catch (e, st) {
-      if (!ref.mounted) return;
-      state = AsyncData(previous);
-      state = AsyncError(e, st);
+    // 2. Execute use case
+    final result = await ref.read(toggleHabitUseCaseProvider).call(habit);
+    if (!ref.mounted) return;
+
+    // 3 Reconcile or roll back without wiping the list
+    switch (result) {
+      case Ok(:final value):
+        state = AsyncData([
+          for (final item in state.value ?? previous)
+            if (item.id == value.id) value else item,
+        ]);
+      case Err(:final failure):
+        state = AsyncData(previous);
+        ref.read(habitActionErrorProvider.notifier).emit(failure);
     }
   }
 
-  Future<void> add(String title) async {
+  Future<bool> add(String title) async {
     final previous = state.value ?? const <Habit>[];
     final result = await ref.read(addHabitUseCaseProvider).call(title);
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     switch (result) {
       case Ok(:final value):
         state = AsyncData([value, ...previous]);
+        return true;
       case Err(:final failure):
-        state = AsyncError(failure, StackTrace.current);
+        ref.read(habitActionErrorProvider.notifier).emit(failure);
+        return false;
     }
   }
 }
