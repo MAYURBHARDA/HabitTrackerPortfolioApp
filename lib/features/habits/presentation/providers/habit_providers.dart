@@ -2,17 +2,31 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:habit_tracker_portfolio_app/core/error/app_failure.dart';
+import 'package:habit_tracker_portfolio_app/features/habits/data/datasources/habit_local_source.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/data/repositories/habit_repository_impl.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/repositories/habit_repository.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/usecases/get_habits.dart';
 import 'package:habit_tracker_portfolio_app/features/habits/domain/usecases/toggle_habit.dart';
+import 'package:hive/hive.dart';
 
 import '../../../../core/error/app_result.dart';
 import '../../domain/entities/habit.dart';
 import '../../domain/usecases/add_habit.dart';
 
+final habitsBoxProvider = Provider<Box>((ref) {
+  throw UnimplementedError(
+    'habitsBoxProvider must be overridden in ProviderScope',
+  );
+});
+
+final habitLocalDataSourceProvider = Provider<HabitLocalDataSource>((ref) {
+  return HiveHabitLocalDataSource(ref.watch(habitsBoxProvider));
+});
+
 final habitRepositoryProvider = Provider<HabitRepository>((ref) {
-  return HabitRepositoryImpl();
+  // Wrong: ref.watch(habitLocalDataSourceProvider) expects HabitLocalDataSource,
+  // not habitsBoxProvider.
+  return HabitRepositoryImpl(ref.watch(habitLocalDataSourceProvider));
 });
 
 final getHabitsUseCasProvider = Provider<GetHabits>((ref) {
